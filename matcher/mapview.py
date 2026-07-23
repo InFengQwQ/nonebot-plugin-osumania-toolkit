@@ -1,3 +1,4 @@
+
 import asyncio
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ from ..algorithm.utils import parse_cmd, send_forward_text_messages
 from ..render.mapview import render_analysis_card
 from ..api.download import download_file, get_file_url
 from ..api.osu import download_file_by_id
+from ..api.malody import download_by_cid
 from ..file.path import safe_filename
 
 from ..file.cache import CACHE_DIR
@@ -33,6 +35,13 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
     cmd_text = event.get_plaintext().strip()
     speed_rate, od_flag, cvt_flag, bid, mod_display, err_msg = parse_cmd(cmd_text)
 
+    # 手动提取 Malody cid（c 开头 + 数字）
+    cid = None
+    for token in cmd_text.split():
+        if token.lower().startswith("c") and token[1:].isdigit():
+            cid = int(token[1:])
+            break
+
     if err_msg:
         await mapview.finish("错误:\n" + "\n".join(err_msg) + "\n请检查命令格式并重试。")
 
@@ -40,6 +49,7 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
     chart_file: Path | None = None
 
     try:
+        # ---------- 分支 1：回复文件 ----------
         if event.reply:
             file_seg = None
             for seg in event.reply.message:
@@ -63,88 +73,143 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
             await download_file(file_url, tmp_file)
 
             if file_name.lower().endswith((".osz", ".mcz")):
-                await mapview.send(f"已收到图包：{file_name}，正在分析，请稍候...")
                 rows, errors, total = await analyze_mapview_zip(
                     tmp_file, speed_rate, od_flag, cvt_flag, mod_display, CACHE_DIR
                 )
-
                 if not rows and not errors:
                     await mapview.finish("图包中没有可分析的谱面文件。")
                 if not rows:
                     await mapview.finish("错误:\n" + "\n".join(errors))
 
                 avalible = len(rows)
-                if total >= 3:
-                    await mapview.send(f"分析完成，有效 {avalible} / {total}，正在生成图片...")
+                if avalible <= 2:
+                    # ≤2 张直接发送图片
+                    for row in rows:
+                        try:
+                            image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
+                            await mapview.send(MessageSegment.image(image_bytes))
+                        except Exception:
+                            await mapview.send(format_mapview_result_text(row))
+                    if errors:
+                        await mapview.send("部分谱面分析失败:\n" + "\n".join(errors))
+                    await mapview.finish()
 
+                # 批量打包转发
                 nodes: list[Message | str] = []
                 batch_size = 5
                 for idx, row in enumerate(rows):
                     try:
-                        image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"])
-                        nodes.append(
-                            Message(f"{row['file_name']}\n") + MessageSegment.image(image_bytes)
-                        )
+                        image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
+                        nodes.append(MessageSegment.image(image_bytes))
                     except Exception:
                         nodes.append(
                             f"{row['file_name']}:\n{format_mapview_result_text(row)}"
                         )
-
                     if len(nodes) >= batch_size or idx == avalible - 1:
                         await send_forward_text_messages(bot, event, nodes)
                         nodes = []
-                        
-                    await asyncio.sleep(0.5)  # 避免发送过快导致消息被合并或丢失
-
+                    await asyncio.sleep(0.5)
                 if errors:
                     await send_forward_text_messages(
                         bot, event, ["部分谱面分析失败:\n" + "\n".join(errors)]
                     )
-
                 await mapview.finish()
 
             else:
+                # 单文件 .osu/.mc
                 chart_file = tmp_file
-                await mapview.send(f"已收到文件：{file_name}，正在生成图片...")
+
                 row = await analyze_mapview_chart(
-                    chart_file,
-                    file_name,
-                    speed_rate,
-                    od_flag,
-                    cvt_flag,
-                    mod_display,
-                    CACHE_DIR,
+                    chart_file, file_name, speed_rate, od_flag, cvt_flag, mod_display, CACHE_DIR
                 )
                 try:
-                    image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"])
+                    image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
                     await mapview.finish(MessageSegment.image(image_bytes))
                 except FinishedException:
                     raise
                 except Exception:
                     await mapview.finish(format_mapview_result_text(row))
 
+        # ---------- 分支 2：Malody CID ----------
+        elif cid is not None:
+            tmp_file = await download_by_cid(cid, CACHE_DIR)
+            if not tmp_file:
+                await mapview.finish("获取 Malody 谱面失败，请检查 CID 是否正确。")
+
+            file_name = tmp_file.name
+            if file_name.lower().endswith((".osz", ".mcz")):
+                rows, errors, total = await analyze_mapview_zip(
+                    tmp_file, speed_rate, od_flag, cvt_flag, mod_display, CACHE_DIR
+                )
+                if not rows and not errors:
+                    await mapview.finish("图包中没有可分析的谱面文件。")
+                if not rows:
+                    await mapview.finish("错误:\n" + "\n".join(errors))
+
+                avalible = len(rows)
+                if avalible <= 2:
+                    for row in rows:
+                        try:
+                            image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
+                            await mapview.send(MessageSegment.image(image_bytes))
+                        except Exception:
+                            await mapview.send(format_mapview_result_text(row))
+                    if errors:
+                        await mapview.send("部分谱面分析失败:\n" + "\n".join(errors))
+                    await mapview.finish()
+
+                nodes: list[Message | str] = []
+                batch_size = 5
+                for idx, row in enumerate(rows):
+                    try:
+                        image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
+                        nodes.append(MessageSegment.image(image_bytes))
+                    except Exception:
+                        nodes.append(
+                            f"{row['file_name']}:\n{format_mapview_result_text(row)}"
+                        )
+                    if len(nodes) >= batch_size or idx == avalible - 1:
+                        await send_forward_text_messages(bot, event, nodes)
+                        nodes = []
+                    await asyncio.sleep(0.5)
+                if errors:
+                    await send_forward_text_messages(
+                        bot, event, ["部分谱面分析失败:\n" + "\n".join(errors)]
+                    )
+                await mapview.finish()
+            else:
+                # 单个 .mc 文件
+                chart_file = tmp_file
+                row = await analyze_mapview_chart(
+                    chart_file, file_name, speed_rate, od_flag, cvt_flag, mod_display, CACHE_DIR
+                )
+                try:
+                    image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
+                    await mapview.finish(MessageSegment.image(image_bytes))
+                except FinishedException:
+                    raise
+                except Exception:
+                    await mapview.finish(format_mapview_result_text(row))
+
+        # ---------- 分支 3：osu! bid ----------
         elif bid is not None:
             tmp_file, file_name = await download_file_by_id(CACHE_DIR, bid)
             chart_file = tmp_file
 
             row = await analyze_mapview_chart(
-                chart_file,
-                file_name,
-                speed_rate,
-                od_flag,
-                cvt_flag,
-                mod_display,
-                CACHE_DIR,
+                chart_file, file_name, speed_rate, od_flag, cvt_flag, mod_display, CACHE_DIR
             )
             try:
-                image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"])
+                image_bytes = await render_analysis_card(TEMPLATE_DIR, row["template"], event.user_id)
                 await mapview.finish(MessageSegment.image(image_bytes))
             except FinishedException:
                 raise
             except Exception:
                 await mapview.finish(format_mapview_result_text(row))
+
         else:
-            await mapview.finish("请回复包含 .osu/.mc/.osz/.mcz 文件的消息，或使用 bid/mania 谱面网址指定谱面。")
+            # 没有提供任何有效输入
+            await mapview.finish("请回复包含 .osu/.mc/.osz/.mcz 文件的消息，或使用 bid/mania 谱面网址指定谱面，也可以使用 Malody cid。")
 
     except FinishedException:
         raise

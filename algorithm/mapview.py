@@ -4,7 +4,9 @@ import time
 import asyncio
 from pathlib import Path
 from typing import Any
-from nonebot import get_plugin_config
+from nonebot import get_plugin_config, logger
+from .bg_helper import get_background_url, url_to_base64
+from .official import calculate_official_sr
 
 from .conversion import convert_mc_to_osu
 from .estimator.companella import estimate_companella_result
@@ -100,7 +102,6 @@ def _format_parse_error_detail(error: Exception, max_len: int = 240) -> str:
         return text[: max_len - 3] + "..."
     return text
 
-
 async def analyze_mapview_chart(
     chart_file: Path,
     file_name: str,
@@ -112,7 +113,7 @@ async def analyze_mapview_chart(
 ) -> dict[str, Any]:
     target_file = chart_file
     target_name = file_name
-
+    background_b64 = None
     if is_mc_file(str(target_file)):
         try:
             osu_file_path = await asyncio.to_thread(
@@ -124,7 +125,6 @@ async def analyze_mapview_chart(
             target_name = os.path.basename(osu_file_path)
         except Exception as e:
             raise ParseError(f".mc 转 .osu 失败: {e}") from e
-
     try:
         sr, ln_ratio, column_count = await get_rework_result(
             str(target_file), speed_rate, od_flag, cvt_flag
@@ -132,6 +132,17 @@ async def analyze_mapview_chart(
     except ParseError as e:
         detail = _format_parse_error_detail(e)
         raise ParseError(f"Rework 解析阶段失败: {detail}") from e
+
+    # ---------- 官方星数 ----------
+    official_sr = None
+    try:
+        official_sr = await asyncio.to_thread(
+            calculate_official_sr,
+            str(target_file),
+            speed_rate,
+        )
+    except Exception:
+        official_sr = None
 
     sunny_result = build_sunny_result(sr, ln_ratio, column_count)
     mixed_result: dict[str, Any] | None = None
@@ -205,15 +216,61 @@ async def analyze_mapview_chart(
     star_text_pref = color._color_for(sr, STAR_TEXT_STOPS, "#f6fbff")
     star_text = color._pick_readable_text_color(sr, star_bg, star_text_pref)
 
+    # 官方星数颜色
+    official_star_bg = "#6d7894"
+    official_star_text = "#f6fbff"
+    if official_sr is not None:
+        official_star_bg = color._color_for(official_sr, STAR_BG_STOPS, "#6d7894")
+        official_star_text_pref = color._color_for(official_sr, STAR_TEXT_STOPS, "#f6fbff")
+        official_star_text = color._pick_readable_text_color(official_sr, official_star_bg, official_star_text_pref)
+
+    # ---------- 背景注入 ----------
+    if chart_file.suffix.lower() == ".osu":
+        try:
+            bmid = bmsid = None
+            with open(chart_file, encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    if line.startswith("BeatmapID:"):
+                        bmid = int(line.split(":")[1].strip())
+                    elif line.startswith("BeatmapSetID:"):
+                        bmsid = int(line.split(":")[1].strip())
+                    if bmid is not None and bmsid is not None:
+                        break
+            bg_url = await get_background_url(bid=bmid, bmsid=bmsid, local_osu=chart_file)
+        except Exception as e:
+            logger.warning(f"[背景] 提取 .osu 背景失败: {e}")
+            bg_url = ""
+    elif chart_file.suffix.lower() == ".mc":
+        try:
+            bg_url = await get_background_url(local_osu=chart_file)
+        except Exception as e:
+            logger.warning(f"[背景] 提取 .mc 背景失败: {e}")
+            bg_url = ""
+    else:
+        bg_url = ""
+
+    if bg_url:
+        try:
+            b64 = await url_to_base64(bg_url)
+            if b64:
+                background_b64 = b64
+                logger.success(f"[背景] 已注入: {chart_file.name}")
+        except Exception as e:
+            logger.warning(f"[背景] base64 转换失败: {e}")
+    # ---------------------------
     return {
         "file_name": target_name,
         "template": {
+            "background_image": background_b64 or "",
             "status_text": _render_meta_title(meta_data),
             "mode_tag": pattern_result.report.ModeTag,
             "mode_tag_class": color._mode_tag_class(pattern_result.report.ModeTag),
             "rework_star": f"{sr:.2f}",
             "star_bg_color": star_bg,
             "star_text_color": star_text,
+            "official_star": f"{official_sr:.2f}" if official_sr is not None else "-",
+            "official_star_bg_color": official_star_bg,
+            "official_star_text_color": official_star_text,
             "rework_meta_lines": [
                 f"LN%: {ln_ratio:.2%}",
                 f"Keys: {column_count}K",
@@ -224,8 +281,6 @@ async def analyze_mapview_chart(
             "clusters": cluster_rows,
         },
     }
-
-
 async def analyze_mapview_zip(
     zip_file: Path,
     speed_rate: float,
@@ -234,6 +289,8 @@ async def analyze_mapview_zip(
     mod_display: str,
     cache_dir: Path,
 ) -> tuple[list[dict[str, Any]], list[str]]:
+    import zipfile  # 确保导入
+
     temp_dir = cache_dir / f"mapview_batch_{int(time.time())}_{os.getpid()}"
     temp_dir.mkdir(parents=True, exist_ok=True)
 
@@ -242,16 +299,48 @@ async def analyze_mapview_zip(
 
     try:
         try:
-            chart_files = await asyncio.to_thread(extract_zip_file, zip_file, temp_dir)
+            with zipfile.ZipFile(zip_file, 'r') as zf:
+                base_dir = temp_dir.resolve()
+                total_size = 0
+                file_count = 0
+                max_total_size = (
+                    config.max_file_size_mb * 1024 * 1024
+                    if config.max_file_size_mb > 0
+                    else 500 * 1024 * 1024
+                )
+                for member in zf.infolist():
+                    target = (temp_dir / member.filename).resolve()
+                    if target != base_dir and base_dir not in target.parents:
+                        raise ValueError(
+                            f"压缩包包含非法路径: {member.filename}"
+                        )
+                    if member.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+                    file_count += 1
+                    total_size += max(0, member.file_size)
+                    if file_count > 1000:
+                        raise ValueError("压缩包文件数量超过 1000")
+                    if total_size > max_total_size:
+                        raise ValueError(
+                            f"解压后总大小超过 {max_total_size // 1024 // 1024} MB"
+                        )
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(member, "r") as src, target.open("wb") as dst:
+                        shutil.copyfileobj(src, dst)
+            # 获取所有 .osu 和 .mc 文件作为谱面列表
+            chart_files = list(temp_dir.rglob("*.osu")) + list(temp_dir.rglob("*.mc"))
+            logger.info(f"[调试] 找到 chart_files 数量: {len(chart_files)}，文件列表: {[f.name for f in chart_files]}")
         except Exception as e:
-            errors.append(f"图包分析失败 - {e}")
+            errors.append(f"图包解压失败 - {e}")
             return results, errors, []
+        # -------------------------------
 
         if not chart_files:
             errors.append("图包中没有可分析的谱面文件。")
             return results, errors, []
+
         total = len(chart_files)
-        # 限制单次处理谱面数量，避免长时间阻塞
         max_charts = config.batch_max_charts if config.batch_max_charts > 0 else len(chart_files)
         if len(chart_files) > max_charts:
             errors.append(
@@ -259,7 +348,9 @@ async def analyze_mapview_zip(
             )
             chart_files = chart_files[:max_charts]
 
+        # 逐个分析并提取背景（原有逻辑不变）
         for chart_file in chart_files:
+            # 分析谱面
             try:
                 row = await analyze_mapview_chart(
                     chart_file,
@@ -271,22 +362,16 @@ async def analyze_mapview_zip(
                     cache_dir,
                 )
                 results.append(row)
-                # 每个谱面之间短暂让出控制权，避免长时间阻塞事件循环
-                await asyncio.sleep(0)
-            except (ParseError, PatternParseError) as e:
-                detail = _format_parse_error_detail(e)
-                errors.append(f"{chart_file.name}: 谱面解析失败 - {detail}")
-            except (NotManiaError, PatternNotManiaError):
-                errors.append(f"{chart_file.name}: 该谱面不是 mania 模式")
             except Exception as e:
-                errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                logger.error(f"[调试] 分析 {chart_file.name} 失败: {e}")
+                continue
 
+
+            await asyncio.sleep(0)
         return results, errors, total
     finally:
         if temp_dir.exists():
             shutil.rmtree(temp_dir, ignore_errors=True)
-
-
 def format_mapview_result_text(row: dict[str, Any]) -> str:
     """纯文字兜底：将 mapview 分析结果格式化为可读文本。"""
     t = row.get("template", {})

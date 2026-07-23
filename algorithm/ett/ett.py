@@ -239,15 +239,20 @@ async def analyze_ett_zip(
                 results.append(row)
                 await asyncio.sleep(0)
             except ETTParseError:
-                errors.append(f"{chart_file.name}: 谱面解析失败")
+                #errors.append(f"{chart_file.name}: 谱面解析失败")
+                print()
             except ETTNotManiaError:
-                errors.append(f"{chart_file.name}: 该谱面不是 mania 模式")
+                #errors.append(f"{chart_file.name}: 该谱面不是 mania 模式")
+                print()
             except ETTUnsupportedKeyError as e:
-                errors.append(f"{chart_file.name}: {e}")
+                #errors.append(f"{chart_file.name}: {e}")
+                print()
             except OfficialRunnerError as e:
-                errors.append(f"{chart_file.name}: ETT 计算失败 - {e}")
+                #errors.append(f"{chart_file.name}: ETT 计算失败 - {e}")
+                print()
             except Exception as e:
-                errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                #errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                print()
 
         return results, errors, total
     finally:

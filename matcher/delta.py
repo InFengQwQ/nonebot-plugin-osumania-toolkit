@@ -37,7 +37,7 @@ async def handle_first(bot: Bot, event: MessageEvent, state: T_State):
         await delta.finish("错误:\n" + "\n".join(cmd_err_msg) + "\n请检查命令格式并重试。")
     
     if not bid:
-        await delta.finish("请回复一条包含回放文件的消息，同时使用 b<谱面ID> 指定谱面。")
+        await delta.finish("包含回放文件的消息，同时使用 b<谱面ID> 指定谱面。")
 
     if not event.reply:
         if bid is None:
