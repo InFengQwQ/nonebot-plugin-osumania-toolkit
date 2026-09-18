@@ -57,7 +57,7 @@ def get_rework_result_text(meta_data, mod_display: str, sr: float, speed_rate: f
     if LN_ratio:
         result.append(f"LN占比: {LN_ratio:.2%}")
 
-    if column_count in (4, 6, 7):
+    if column_count in (4, 5, 6, 7, 9):
         result.append(f"参考难度 ({column_count}K):  {est_diff(sr, LN_ratio, column_count)}")
 
     result.append(f"Rework结果 => {sr:.2f}")

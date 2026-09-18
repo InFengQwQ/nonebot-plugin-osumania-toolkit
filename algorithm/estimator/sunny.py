@@ -105,6 +105,42 @@ def est_diff(sr: float, ln_ratio: float, column_count: int) -> str:
 
         return f"{rc_diff} || {ln_diff}"
 
+    if column_count == 9:
+        rc_diff = None
+        for lower, upper, name in sr_intervals_data.RC_intervals_9K:
+            if lower <= sr <= upper:
+                rc_diff = name
+                break
+        if rc_diff is None:
+            if sr < 1.000:
+                rc_diff = "MMC Intro 1"
+            elif sr > 3.627:
+                rc_diff = ">Regular 1 high"
+            else:
+                rc_diff = "未知RC难度"
+
+        # The 9K table currently covers only the RC section. LN tiers will be
+        # added separately once the corresponding course data is available.
+        return f"{rc_diff}"
+
+    if column_count == 5:
+        rc_diff = None
+        for lower, upper, name in sr_intervals_data.RC_intervals_5K:
+            if lower <= sr <= upper:
+                rc_diff = name
+                break
+        if rc_diff is None:
+            if sr < 3.236:
+                rc_diff = "< Pal 0 low"
+            elif sr > 8.4013:
+                rc_diff = "> Pal 13 high"
+            else:
+                rc_diff = "未知RC难度"
+
+        # Pal currently covers the RC course only; no 5K LN course table is
+        # available yet.
+        return f"{rc_diff}"
+
     return "Unsupported"
 
 

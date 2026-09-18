@@ -203,6 +203,7 @@
 
         .star-subtitle {
             display: block;
+            min-width: 0;
             font-size: 26px;
             font-weight: 700;
             line-height: 1.08;
@@ -210,9 +211,10 @@
             width: 100%;
             max-width: 100%;
             text-align: right;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            overflow: visible;
+            text-overflow: clip;
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
 
         .star-subtitle.two-line {
@@ -224,10 +226,12 @@
 
         .star-subtitle .diff-line {
             display: block;
+            min-width: 0;
             width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            overflow: visible;
+            text-overflow: clip;
+            white-space: normal;
+            overflow-wrap: anywhere;
             text-align: right;
         }
 
