@@ -78,7 +78,7 @@ async def handle_lifebar(bot: Bot, event: MessageEvent):
         
     except Exception as e:
         logger.exception("处理回放时出错")
-        await lifebar.send(f"处理过程中发生错误：{type(e).__name__}: {e}")
+        await lifebar.send(f"处理过程中发生错误：{type(e).__name__}: 请反馈bot主人")
 
     finally:
         if file_path and file_path.exists():

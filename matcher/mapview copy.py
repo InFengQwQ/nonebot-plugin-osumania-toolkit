@@ -228,7 +228,7 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
         elif "max() iterable argument is empty" in error_text:
             await mapview.finish(f"错误: 未找到谱面 b{bid}，请检查bid是否正确")
         else:
-            await mapview.finish(f"分析失败：{e}")
+            await mapview.finish(f"分析失败：请反馈bot主人")
     finally:
         if tmp_file and tmp_file.exists():
             tmp_file.unlink()

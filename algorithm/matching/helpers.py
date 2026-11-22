@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import bisect
-from collections import deque
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -241,6 +241,57 @@ def _offset_match_score_by_column(
     return matched, abs_delta_sum / matched
 
 
+def _signed_offset_errors_by_column(
+    *,
+    press_events: list[tuple[int, float]],
+    note_times_by_col: dict[int, list[float]],
+    offset: float,
+    hit_window: float = 180.0,
+    sample_limit: int = 2048,
+) -> list[float]:
+    """Return signed press-note errors for nearest same-column matches."""
+    errors: list[float] = []
+    for col, press_time in press_events[:sample_limit]:
+        note_times = note_times_by_col.get(int(col), [])
+        if not note_times:
+            continue
+
+        nearest = _nearest_note_time(note_times, float(press_time) + offset)
+        if nearest is None:
+            continue
+
+        delta = float(press_time) + offset - nearest
+        if -hit_window <= delta <= hit_window:
+            errors.append(delta)
+    return errors
+
+
+def _refine_offset_to_zero_mean(
+    *,
+    press_events: list[tuple[int, float]],
+    note_times_by_col: dict[int, list[float]],
+    offset: float,
+    min_samples: int = 8,
+) -> float:
+    """Iteratively calibrate the signed global mean error to approximately zero."""
+    refined = float(offset)
+    for _ in range(3):
+        errors = _signed_offset_errors_by_column(
+            press_events=press_events,
+            note_times_by_col=note_times_by_col,
+            offset=refined,
+        )
+        if len(errors) < min_samples:
+            break
+
+        mean_error = sum(errors) / len(errors)
+        if abs(mean_error) < 0.05:
+            break
+        refined -= mean_error
+
+    return refined
+
+
 def _estimate_chart_time_offset(
     *,
     osu: osu_file,
@@ -251,8 +302,10 @@ def _estimate_chart_time_offset(
     """
     估计是否需要把 replay 的 chart_time 平移到谱面绝对时间轴。
 
-    参考 prelude：ReplayFrame 的 ChartTime 相对 first_note，匹配时使用 first_note + chart_time。
-    若输入已是绝对时间，平移会显著变差，因此通过最邻近音符距离做双候选评分（0 与 first_note）。
+    参考 prelude：ReplayFrame 的 ChartTime 可能相对 first_note。
+    实际回放还可能带有任意的启动延迟/谱面偏移，因此不能只比较 0 与
+    first_note 两个候选；从同列 note 与 press 的时间差中寻找最能解释整段
+    回放的常量偏移。
     """
     if not use_chart_time:
         return 0.0
@@ -289,35 +342,145 @@ def _estimate_chart_time_offset(
             if cleaned:
                 note_times_by_col[col_raw] = cleaned
 
-    # 先用按列命中潜力比较两个候选偏移（0 与 first_note），避免仅按最近距离导致误判。
+    # 从同列 note - press 差值生成候选。单个候选可能来自漏打或邻近 note，
+    # 最终仍需在整段样本上验证，且只有显著超过 0 偏移才会采用。
     if press_events and note_times_by_col:
         base_match, base_mad = _offset_match_score_by_column(
             press_events=press_events,
             note_times_by_col=note_times_by_col,
             offset=0.0,
         )
-        shifted_match, shifted_mad = _offset_match_score_by_column(
-            press_events=press_events,
-            note_times_by_col=note_times_by_col,
-            offset=first_note,
-        )
 
         sample_n = min(len(press_events), 2048)
-        improve_threshold = max(8, int(sample_n * 0.01))
-        if shifted_match >= base_match + improve_threshold and shifted_mad <= base_mad + 8.0:
-            return first_note
+        improve_threshold = max(4, int(sample_n * 0.005))
+        # 几乎完全命中且误差极小时，按时间轴对齐处理。
+        if base_match >= int(sample_n * 0.985) and base_mad <= 3.0:
+            return 0.0
+
+        candidates: set[float] = {0.0, round(first_note, 3)}
+        candidate_press_limit = min(len(press_events), 512)
+        for col, press_time in press_events[:candidate_press_limit]:
+            column_notes = note_times_by_col.get(int(col), [])
+            if not column_notes:
+                continue
+
+            note_index = bisect.bisect_left(column_notes, float(press_time))
+            start = max(0, note_index - 2)
+            end = min(len(column_notes), note_index + 3)
+            for idx in range(start, end):
+                offset = float(column_notes[idx]) - float(press_time)
+                if abs(offset) <= 120000.0:
+                    candidates.add(round(offset, 3))
+
+        # 局部邻近搜索无法覆盖回放整体晚/早于谱面很长一段的情形。
+        # 对同列 note-press 差值做 2ms 分箱，真正的全局偏移会形成显著峰值；
+        # 用箱内均值还原候选，避免把 BakaScore 无谓地量化到整数毫秒。
+        offset_bins: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0])
+        vote_press_limit = min(len(press_events), 192)
+        for col, press_time in press_events[:vote_press_limit]:
+            column_notes = note_times_by_col.get(int(col), [])
+            if not column_notes:
+                continue
+
+            sample_step = max(1, (len(column_notes) + 4095) // 4096)
+            for note_time in column_notes[::sample_step]:
+                offset = float(note_time) - float(press_time)
+                if abs(offset) > 120000.0:
+                    continue
+                bin_key = int(round(offset / 2.0))
+                offset_bins[bin_key][0] += 1.0
+                offset_bins[bin_key][1] += offset
+
+        ranked_bins = sorted(
+            offset_bins.items(),
+            key=lambda item: (-item[1][0], abs(item[0]), item[0]),
+        )
+        for _, (count, offset_sum) in ranked_bins[:48]:
+            if count > 0:
+                candidates.add(round(offset_sum / count, 3))
+
+        best_offset = 0.0
+        best_match = base_match
+        best_mad = base_mad
+        for offset in candidates:
+            matched, mad = _offset_match_score_by_column(
+                press_events=press_events,
+                note_times_by_col=note_times_by_col,
+                offset=offset,
+            )
+            if matched > best_match or (
+                matched == best_match
+                and (
+                    mad < best_mad - 1e-6
+                    or (
+                        abs(mad - best_mad) <= 1e-6
+                        and abs(offset) < abs(best_offset)
+                    )
+                )
+            ):
+                best_offset = offset
+                best_match = matched
+                best_mad = mad
+
+        if best_offset != 0.0:
+            refined_offset = _refine_offset_to_zero_mean(
+                press_events=press_events,
+                note_times_by_col=note_times_by_col,
+                offset=best_offset,
+            )
+            refined_match, refined_mad = _offset_match_score_by_column(
+                press_events=press_events,
+                note_times_by_col=note_times_by_col,
+                offset=refined_offset,
+            )
+            if refined_match >= best_match and refined_mad <= best_mad + 8.0:
+                best_offset = refined_offset
+                best_match = refined_match
+                best_mad = refined_mad
+
+        improved_match = best_match >= base_match + improve_threshold
+        improved_precision = (
+            best_match >= max(1, int(base_match * 0.98))
+            and best_mad + 20.0 < base_mad
+        )
+        if (
+            abs(best_offset) >= 8.0
+            and (improved_match or improved_precision)
+            and best_mad <= base_mad + 8.0
+        ):
+            return best_offset
         return 0.0
 
     def score(offset: float) -> float:
         distances = [_nearest_note_distance(note_times, t + offset) for t in sample_times]
         return float(sum(distances) / max(1, len(distances)))
 
+    candidates: set[float] = {0.0, round(first_note, 3)}
+    for press_time in sample_times[:256]:
+        note_index = bisect.bisect_left(note_times, press_time)
+        start = max(0, note_index - 2)
+        end = min(len(note_times), note_index + 3)
+        for idx in range(start, end):
+            offset = note_times[idx] - press_time
+            if abs(offset) <= 120000.0:
+                candidates.add(round(offset, 3))
+
     base_score = score(0.0)
-    shifted_score = score(first_note)
+    best_offset = 0.0
+    best_score = base_score
+    for offset in candidates:
+        candidate_score = score(offset)
+        if candidate_score < best_score:
+            best_offset = offset
+            best_score = candidate_score
 
     # 只有当平移显著改善时才应用，避免破坏本来已在绝对时间轴的数据。
-    if shifted_score + 20.0 < base_score and shifted_score <= base_score * 0.75:
-        return first_note
+    if (
+        abs(best_offset) >= 8.0
+        and best_score + 20.0 < base_score
+        and best_score <= base_score * 0.75
+    ):
+        return best_offset
     return 0.0
 
 
@@ -1048,5 +1211,3 @@ def _apply_release(
         )
 
     hold_states[col] = HoldState()
-
-

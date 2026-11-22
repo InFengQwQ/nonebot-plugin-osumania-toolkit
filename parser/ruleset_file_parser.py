@@ -169,7 +169,7 @@ def load_ruleset_json(file_path: str | Path) -> dict[str, Any]:
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as exc:
-        raise RulesetValidationError(f"JSON 格式无效: {exc}") from exc
+        raise RulesetValidationError(f"JSON 格式无效: 请反馈bot主人") from exc
 
     if not isinstance(data, dict):
         raise RulesetValidationError("规则文件根节点必须是对象。")
@@ -624,7 +624,7 @@ def _evaluate_template_expression(expr: str, env: dict[str, Any]) -> Any:
     try:
         return eval(expr, {"__builtins__": {}}, {**_TEMPLATE_ALLOWED_FUNCS, **env})
     except Exception as exc:
-        raise RulesetValidationError(f"模板表达式计算失败: {expr!r} ({exc})") from exc
+        raise RulesetValidationError(f"模板表达式计算失败: {expr!r} (请反馈bot主人)") from exc
 
 
 def _render_template_string(value: str, env: dict[str, Any]) -> Any:

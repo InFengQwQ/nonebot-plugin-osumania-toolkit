@@ -34,7 +34,7 @@ async def _check_pypi_version() -> str | None:
     """从 PyPI 获取最新版本号。失败返回 None。"""
     import aiohttp
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trust_env=True) as session:
             async with session.get(_PYPI_URL, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status == 200:
                     data = await resp.json()
@@ -47,7 +47,7 @@ async def _check_github_latest_tag() -> str | None:
     """从 GitHub Releases 获取最新 tag。失败返回 None。"""
     import aiohttp
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(trust_env=True) as session:
             async with session.get(_GITHUB_API_URL, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status == 200:
                     data = await resp.json()
@@ -91,4 +91,3 @@ async def check_update(version: str) -> None:
         )
     else:
         logger.info(f"osumania_toolkit 已是最新版本 v{version}。")
-

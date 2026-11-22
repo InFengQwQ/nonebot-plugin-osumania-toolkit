@@ -20,7 +20,7 @@ async def url_to_base64(url: str) -> Optional[str]:
                 b64 = base64.b64encode(data).decode("utf-8")
                 return f"data:{mime};base64,{b64}"
         elif url.startswith(("http://", "https://")):
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(trust_env=True) as session:
                 async with session.get(url) as resp:
                     if resp.status == 200:
                         data = await resp.read()

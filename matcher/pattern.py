@@ -116,7 +116,7 @@ async def _analyze_zip_file(zip_file: Path, rate: float) -> tuple[list[PatternOu
             return [
                 PatternOutputRow(
                     file_name=zip_file.name,
-                    text=f"图包分析失败 - {e}",
+                    text=f"图包分析失败 - 请反馈bot主人",
                     card_data=None,
                 )
             ], 0
@@ -147,10 +147,10 @@ async def _analyze_zip_file(zip_file: Path, rate: float) -> tuple[list[PatternOu
                 #errors.append(f"{chart_file.name}: 不是 mania 模式")
                 print()
             except PatternParseError:
-                #errors.append(f"{chart_file.name}: 谱面解析失败 - {e}")
+                #errors.append(f"{chart_file.name}: 谱面解析失败 - 请反馈bot主人")
                 print()
             except Exception:
-                #errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                #errors.append(f"{chart_file.name}: 分析失败 - 请反馈bot主人")
                 print()
 
         if errors:
@@ -227,7 +227,7 @@ async def handle_pattern(bot: Bot, event: MessageEvent):
     except PatternNotManiaError:
         await pattern.finish("该谱面不是 mania 模式，无法分析键型。")
     except PatternParseError as e:
-        await pattern.finish(f"谱面解析失败：{e}")
+        await pattern.finish(f"谱面解析失败：请反馈bot主人")
     except Exception as e:
         error_text = str(e)
         if "超过" in error_text or "过大" in error_text:
@@ -236,7 +236,7 @@ async def handle_pattern(bot: Bot, event: MessageEvent):
                 "建议：可以删除图包内的媒体文件（音频/背景视频/图片）后再重新打包上传。"
             )
         else:
-            await pattern.finish(f"键型分析失败：{e}")
+            await pattern.finish(f"键型分析失败：请反馈bot主人")
     finally:
         if tmp_file and tmp_file.exists():
             tmp_file.unlink()

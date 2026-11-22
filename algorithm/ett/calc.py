@@ -174,7 +174,7 @@ def _run_runner(runner_path: Path, payload: str) -> str:
             check=False,
         )
     except OSError as ex:
-        raise OfficialRunnerError(f"执行 runner 失败 '{runner_path}': {ex}") from ex
+        raise OfficialRunnerError(f"执行 runner 失败 '{runner_path}': 请反馈bot主人") from ex
 
     if proc.returncode != 0:
         stderr_msg = proc.stderr.strip() or "<empty stderr>"

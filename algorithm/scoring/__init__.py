@@ -11,12 +11,15 @@ from .state import (
     update_cvtscore_state_from_text_input,
 )
 from .ruleset import (
+    BakaScoreSpec,
     detect_source_ruleset,
     get_ruleset_quick_help_text,
+    parse_baka_score_spec,
     parse_cvtscore_cmd,
     resolve_target_ruleset,
 )
 from .convert import (
+    compute_baka_score,
     compute_cvtscore,
     format_cvtscore_message,
 )
@@ -29,7 +32,9 @@ from .card import (
 __all__ = [
     "get_score_result",
     "build_cvtscore_card_data",
+    "BakaScoreSpec",
     "cleanup_cvtscore_state",
+    "compute_baka_score",
     "compute_cvtscore",
     "detect_source_ruleset",
     "first_file_segment",
@@ -38,6 +43,7 @@ __all__ = [
     "load_chart_from_bid",
     "load_chart_from_file_seg",
     "load_replay_from_file_seg",
+    "parse_baka_score_spec",
     "parse_cvtscore_cmd",
     "prepare_cvtscore_state",
     "resolve_target_ruleset",

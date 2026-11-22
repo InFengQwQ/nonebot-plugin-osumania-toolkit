@@ -150,9 +150,9 @@ async def handle_ett(bot: Bot, event: MessageEvent):
     except ETTNotManiaError:
         await ett.finish("该谱面不是 mania 模式，无法分析。")
     except ETTUnsupportedKeyError as e:
-        await ett.finish(f"分析失败：{e}")
+        await ett.finish(f"分析失败：请反馈bot主人")
     except OfficialRunnerError as e:
-        await ett.finish(f"计算失败：{e}")
+        await ett.finish(f"计算失败：请反馈bot主人")
     except Exception as e:
         error_text = str(e)
         if "超过" in error_text or "过大" in error_text:
@@ -161,7 +161,7 @@ async def handle_ett(bot: Bot, event: MessageEvent):
                 "建议：可以删除图包内的媒体文件（音频/背景视频/图片）后再重新打包上传。"
             )
         else:
-            await ett.finish(f"分析失败：{e}")
+            await ett.finish(f"分析失败：请反馈bot主人")
     finally:
         if tmp_file and tmp_file.exists():
             tmp_file.unlink()

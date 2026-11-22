@@ -45,7 +45,7 @@ class MrvReplay:
             replay_pb.ParseFromString(raw_bytes)
         except Exception as e:
             self.status = "ParseError"
-            self.error_message = f"Protobuf解析失败: {e}"
+            self.error_message = f"Protobuf解析失败: 请反馈bot主人"
             self.actions = []
             return
 

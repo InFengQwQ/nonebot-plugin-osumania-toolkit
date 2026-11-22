@@ -8,7 +8,7 @@ import jinja2
 import random
 
 # 背景图片路径（可根据需要修改）
-_BG_IMAGE_PATH = Path(r"E:\Desktop\桌面图片\亚托莉7.png")
+_BG_IMAGE_PATH = Path(__file__).parent / "bgs" / "default.png"
 
 # 保留原有的渲染锁（如果你想保留并发控制，可继续使用；Playwright 自身是线程安全的，可不用锁）
 _MAPVIEW_RENDER_LOCK = asyncio.Lock()
@@ -65,7 +65,7 @@ async def render_analysis_card(TEMPLATE_DIR: Path, data: dict, user_id: int) -> 
         # 1. 尝试QQ头像
         try:
             avatar_url = f"http://q1.qlogo.cn/g?b=qq&nk={user_id}&s=640"
-            async with aiohttp.ClientSession() as session:
+            async with aiohttp.ClientSession(trust_env=True) as session:
                 async with session.get(avatar_url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                     if resp.status == 200:
                         image_bytes = await resp.read()
@@ -80,7 +80,7 @@ async def render_analysis_card(TEMPLATE_DIR: Path, data: dict, user_id: int) -> 
 
         # 2. 回退到随机文件夹
         if not bg_set:
-            bg_dir = Path(r"E:\Desktop\Baka666Bot\src\plugins\nonebot_plugin_osumania_toolkit\render\bgs")
+            bg_dir = Path(__file__).parent / "bgs"
             images = list(bg_dir.glob("*.jpg")) + list(bg_dir.glob("*.png"))
             if images:
                 chosen = random.choice(images)

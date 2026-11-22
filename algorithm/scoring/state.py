@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ def first_file_segment(message: Any):
 def all_cleanup_targets(state: dict[str, Any]) -> tuple[Path | str | None, ...]:
     return (
         state.get("replay_path"),
+        state.get("converted_replay_path"),
         state.get("downloaded_chart_path"),
         state.get("converted_chart_path"),
     )
@@ -49,20 +51,49 @@ async def load_replay_from_file_seg(bot: Any, file_seg: Any, state: dict[str, An
     file_name = os.path.basename(file_name)
     lower_name = file_name.lower()
 
-    if not (lower_name.endswith(".osr") or lower_name.endswith(".mr")):
-        return "请发送 .osr 或 .mr 回放文件。"
+    if not (
+        lower_name.endswith(".osr")
+        or lower_name.endswith(".mr")
+        or lower_name.endswith(".mrv")
+    ):
+        return "请发送 .osr、.mr 或 .mrv 回放文件。"
 
     replay_path = cache_dir / safe_filename(file_name)
     try:
         await download_file(file_url, replay_path)
     except Exception as e:
-        return f"回放文件下载失败：{e}"
+        return f"回放文件下载失败：请反馈bot主人"
 
     # 即使后续解析失败，也保留路径用于统一清理。
     state["replay_path"] = replay_path
+    parser_path = replay_path
+
+    if lower_name.endswith(".mrv"):
+        try:
+            try:
+                converter_module = import_module("src.plugins.Malody_toolkit.mrv2mr")
+            except ModuleNotFoundError:
+                converter_module = import_module("Malody_toolkit.mrv2mr")
+
+            mr_name = safe_filename(f"{Path(file_name).stem}.mr")
+            converted_replay_path = cache_dir / mr_name
+            state["converted_replay_path"] = converted_replay_path
+            converted = await asyncio.to_thread(
+                converter_module.convert_mrv_to_mr,
+                str(replay_path),
+                str(converted_replay_path),
+            )
+        except Exception as exc:
+            return f".mrv 转 .mr 失败: {type(exc).__name__}"
+
+        if not converted or not converted_replay_path.exists():
+            return ".mrv 转 .mr 失败，请检查回放文件是否有效。"
+
+        parser_path = converted_replay_path
+        lower_name = ".mr"
 
     if lower_name.endswith(".osr"):
-        replay_obj = await asyncio.to_thread(osr_file, replay_path)
+        replay_obj = await asyncio.to_thread(osr_file, parser_path)
         await asyncio.to_thread(replay_obj.process)
         err = validate_replay_status("osr", osr_obj=replay_obj)
         if err:
@@ -75,7 +106,7 @@ async def load_replay_from_file_seg(bot: Any, file_seg: Any, state: dict[str, An
         state["replay_name"] = file_name
         return None
 
-    mr_obj = await asyncio.to_thread(mr_file, replay_path)
+    mr_obj = await asyncio.to_thread(mr_file, parser_path)
     err = validate_replay_status("mr", mr_obj=mr_obj)
     if err:
         return err
@@ -108,7 +139,7 @@ async def load_chart_from_file_seg(bot: Any, file_seg: Any, state: dict[str, Any
     try:
         await download_file(file_url, downloaded_path)
     except Exception as e:
-        return f"谱面文件下载失败：{e}"
+        return f"谱面文件下载失败：请反馈bot主人"
 
     # 即使后续解析失败，也保留路径用于统一清理。
     state["downloaded_chart_path"] = downloaded_path
@@ -125,7 +156,7 @@ async def load_chart_from_file_seg(bot: Any, file_seg: Any, state: dict[str, Any
                 await asyncio.to_thread(convert_mc_to_osu, str(downloaded_path), str(cache_dir))
             )
         except Exception as exc:
-            return f".mc 转换失败: {exc}"
+            return f".mc 转换失败: 请反馈bot主人"
         chart_path = converted_path
         file_name = converted_path.name
 
@@ -151,7 +182,7 @@ async def load_chart_from_bid(state: dict[str, Any], cache_dir: Path) -> str | N
     try:
         osu_path, osu_name = await download_file_by_id(cache_dir, int(bid))
     except Exception as exc:
-        return f"通过 bid 下载谱面失败: {exc}"
+        return f"通过 bid 下载谱面失败: 请反馈bot主人"
 
     osu_obj = osu_file(str(osu_path))
     await asyncio.to_thread(osu_obj.process)
@@ -170,7 +201,7 @@ async def load_chart_from_bid(state: dict[str, Any], cache_dir: Path) -> str | N
 async def prepare_cvtscore_state(state: dict[str, Any], cache_dir: Path) -> tuple[bool, str]:
     if state.get("osr_obj") is None:
         state["stage"] = "need_replay"
-        return False, "请发送回放文件（.osr 或 .mr）。可以同时补充 bid/ruleset 参数，输入 0 取消。"
+        return False, "请发送回放文件（.osr、.mr 或 .mrv）。可以同时补充 bid/ruleset 参数，输入 0 取消。"
 
     if state.get("osu_obj") is None:
         if state.get("bid") is not None and not state.get("bid_loaded"):
@@ -269,4 +300,3 @@ def update_cvtscore_state_from_text_input(text: str, state: dict[str, Any]) -> l
     if spec:
         state["target_spec"] = spec
     return errors
-

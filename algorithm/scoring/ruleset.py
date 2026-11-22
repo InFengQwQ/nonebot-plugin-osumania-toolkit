@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -16,6 +17,108 @@ _MR_RANK_TO_MALODY = {0: "A", 1: "B", 2: "C", 3: "D", 4: "E"}
 _NUMBER_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _PREFIX_NUMBER_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:=)?([+-]?\d+(?:\.\d+)?)$")
 _CMD_PREFIX_RE = re.compile(r"^/?(?:cvtscore|转换)(?:\s+|$)", re.IGNORECASE)
+_BAKA_LOWER_TARGET_RE = re.compile(
+    r"^(?:baka|bakascore)(?P<tail>-e)?(?:-(?P<miss>\d+(?:\.\d+)?))?$"
+)
+_BAKA_T_TARGET_RE = re.compile(
+    r"^(?:Baka|Bakascore)(?P<tail>-e)?(?:-(?P<miss>\d+(?:\.\d+)?))?$"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class BakaScoreSpec:
+    """Configuration and matcher rules for the custom BakaScore target."""
+
+    include_tail: bool
+    miss_window_ms: float = 100.0
+    curve: str = "quadratic"
+
+    @property
+    def tail_window_ms(self) -> float:
+        return self.miss_window_ms * 1.5
+
+    @property
+    def raw_data(self) -> dict[str, Any]:
+        hit_color = [255, 72, 176, 255]
+        miss_color = [255, 224, 82, 82]
+        if self.include_tail:
+            hold_mechanics: dict[str, Any] = {
+                "JudgeReleasesSeparately": [
+                    [[-self.tail_window_ms, self.tail_window_ms]],
+                    0,
+                ]
+            }
+        else:
+            # Tails stay non-primary for matching; BakaScore ignores them.
+            hold_mechanics = {"OnlyRequireHold": 0.0}
+
+        return {
+            "Name": "BakaScore",
+            "Description": (
+                "Baka quadratic timing accuracy"
+                if self.curve == "quadratic"
+                else "Baka Student-t timing quality"
+            ),
+            "Judgements": [
+                {
+                    "Name": "BAKA",
+                    "TimingWindows": [-self.miss_window_ms, self.miss_window_ms],
+                    "Color": hit_color,
+                },
+                {
+                    "Name": "MISS",
+                    "TimingWindows": None,
+                    "Color": miss_color,
+                },
+            ],
+            "Lamps": [],
+            "Grades": [],
+            "HitMechanics": {"NotePriority": "OsuMania"},
+            "HoldMechanics": hold_mechanics,
+            "Accuracy": {"PointsPerJudgement": [1.0, 0.0]},
+            "Formatting": {"DecimalPlaces": "TWO"},
+        }
+
+    @property
+    def template_context(self) -> dict[str, Any]:
+        return {
+            "template": "baka",
+            "diff": self.miss_window_ms,
+            "diff_text": f"{self.miss_window_ms:g}",
+        }
+
+    @property
+    def status(self) -> str:
+        return "OK"
+
+
+def parse_baka_score_spec(spec_text: str) -> tuple[Optional[BakaScoreSpec], Optional[str]]:
+    """Parse case-sensitive quadratic baka and Student-t Baka targets."""
+    text = (spec_text or "").strip()
+    match = _BAKA_LOWER_TARGET_RE.fullmatch(text)
+    curve = "quadratic"
+    if match is None:
+        match = _BAKA_T_TARGET_RE.fullmatch(text)
+        curve = "student_t"
+    if match is None:
+        if text.lower().startswith(("baka", "bakascore")):
+            return None, (
+                "BakaScore 区分大小写：小写 baka/baka-e 使用二次模型，"
+                "大写 Baka/Baka-e 使用严格 Student-t 模型。"
+            )
+        return None, None
+
+    miss_text = match.group("miss")
+    miss_window = 100.0 if miss_text is None else float(miss_text)
+    if miss_window <= 0:
+        return None, "BakaScore 的 MISS 区间必须大于 0。"
+
+    return BakaScoreSpec(
+        include_tail=bool(match.group("tail")),
+        miss_window_ms=miss_window,
+        curve=curve,
+    ), None
+
 
 def _rulesets_root() -> Path:
     return Path(__file__).resolve().parents[2] / "rulesets"
@@ -65,6 +168,15 @@ def parse_cvtscore_cmd(cmd_text: str) -> tuple[int | None, Optional[bool], str |
             if force_sv2 is True:
                 errors.append("sv2 参数冲突：已指定开启 sv2，又收到关闭 sv2。")
             force_sv2 = False
+            continue
+
+        # BakaScore tokens begin with "b", so recognize them before b<bid> parsing.
+        baka_spec, baka_err = parse_baka_score_spec(part)
+        if baka_err:
+            errors.append(baka_err)
+            continue
+        if baka_spec is not None:
+            ruleset_tokens.append(part)
             continue
 
         parsed_bid, bid_err = parse_bid_or_url(part)
@@ -182,14 +294,32 @@ def get_ruleset_quick_help_text() -> str:
         "1. 模板优先: sc diff4 或 wife3 j7\n"
         "2. 具体规则: Quaver/chill\n"
         "3. 模板显式写法: template/sc diff4\n"
+        "4. BakaScore: baka / baka-e\n"
+        "5. BakaScore: Baka / Baka-e\n"
         "你可以使用/omtk cvtscore查看详细用法。"
     )
 
 
-def resolve_target_ruleset(spec_text: str) -> tuple[Optional[ruleset_file], Optional[dict[str, Any]], Optional[str]]:
+def resolve_target_ruleset(
+    spec_text: str,
+) -> tuple[Optional[ruleset_file | BakaScoreSpec], Optional[dict[str, Any]], Optional[str]]:
     spec = (spec_text or "").strip()
     if not spec:
         return None, None, "目标 ruleset 不能为空。"
+
+    baka_spec, baka_err = parse_baka_score_spec(spec)
+    if baka_err:
+        return None, None, baka_err
+    if baka_spec is not None:
+        info = {
+            "type": "baka",
+            "display": f"BakaScore/{spec}",
+            "template": "baka",
+            "miss_window_ms": baka_spec.miss_window_ms,
+            "include_tail": baka_spec.include_tail,
+            "curve": baka_spec.curve,
+        }
+        return baka_spec, info, None
 
     catalog = _build_ruleset_catalog()
     templates: dict[str, str] = catalog["templates"]
@@ -376,4 +506,3 @@ def detect_source_ruleset(
         return rs, info, None
 
     return None, None, f"不支持的回放类型: {replay_kind}"
-

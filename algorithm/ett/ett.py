@@ -212,7 +212,7 @@ async def analyze_ett_zip(
         try:
             chart_files = await asyncio.to_thread(extract_zip_file, zip_file, temp_dir)
         except Exception as e:
-            errors.append(f"图包分析失败 - {e}")
+            errors.append(f"图包分析失败 - 请反馈bot主人")
             return results, errors, 0
 
         if not chart_files:
@@ -245,13 +245,13 @@ async def analyze_ett_zip(
                 #errors.append(f"{chart_file.name}: 该谱面不是 mania 模式")
                 print()
             except ETTUnsupportedKeyError as e:
-                #errors.append(f"{chart_file.name}: {e}")
+                #errors.append(f"{chart_file.name}: 请反馈bot主人")
                 print()
             except OfficialRunnerError as e:
-                #errors.append(f"{chart_file.name}: ETT 计算失败 - {e}")
+                #errors.append(f"{chart_file.name}: ETT 计算失败 - 请反馈bot主人")
                 print()
             except Exception as e:
-                #errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                #errors.append(f"{chart_file.name}: 分析失败 - 请反馈bot主人")
                 print()
 
         return results, errors, total

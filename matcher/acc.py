@@ -184,7 +184,7 @@ async def acc_handle_second(matcher: Matcher, bot: Bot, state: T_State, message:
             await download_file(file_url, downloaded_path)
         except Exception as e:
             state["status"] = "Fail"
-            await acc.finish(f"文件下载失败：{e}")
+            await acc.finish(f"文件下载失败：请反馈bot主人")
 
         osu_path = downloaded_path
         converted_path = None
@@ -208,7 +208,7 @@ async def acc_handle_second(matcher: Matcher, bot: Bot, state: T_State, message:
                 raise
             except Exception as e:
                 state["status"] = "Fail"
-                await acc.finish(f".mc 文件转换失败: {e}")
+                await acc.finish(f".mc 文件转换失败: 请反馈bot主人")
 
         state["converted_path"] = converted_path
         
@@ -260,7 +260,7 @@ async def acc_handle_second(matcher: Matcher, bot: Bot, state: T_State, message:
                     state.get("converted_path")
                 )
             )
-            await acc.finish(f"处理谱面失败: {e}")
+            await acc.finish(f"处理谱面失败: 请反馈bot主人")
         matcher.set_arg("handle_third", message) # 跳转到第二个got
         return
     
@@ -310,7 +310,7 @@ async def acc_handle_second(matcher: Matcher, bot: Bot, state: T_State, message:
                     state.get("converted_path")
                 )
             )
-            await acc.finish(f"处理谱面失败: {e}")
+            await acc.finish(f"处理谱面失败: 请反馈bot主人")
     
     # 检查是否是自定义物量格式 (int,int,int...)
     if re.match(r'^\d+(?:,\d+)+$', text_input):
@@ -348,7 +348,7 @@ async def acc_handle_second(matcher: Matcher, bot: Bot, state: T_State, message:
             return
         except Exception as e:
             state["status"] = "Fail"
-            await acc.send(f"处理过程发生错误: {e}")
+            await acc.send(f"处理过程发生错误: 请反馈bot主人")
             return
     
     # 检查混合输入，包含段位名和sv2标识。例如 "regular1 -sv2" 或 "-sv2 regular1"
@@ -471,7 +471,7 @@ async def acc_handle_third(state: T_State, message: Message = Arg("handle_third"
             raise
         except Exception as e:
             state["status"] = "Fail"
-            await acc.send(f"发生错误：{e}")
+            await acc.send(f"发生错误：请反馈bot主人")
             return
         finally:
             asyncio.create_task(
@@ -515,7 +515,7 @@ async def acc_handle_third(state: T_State, message: Message = Arg("handle_third"
             raise
         except Exception as e:
             state["status"] = "Fail"
-            await acc.send(f"发生错误：{e}")
+            await acc.send(f"发生错误：请反馈bot主人")
             return
         finally:
             asyncio.create_task(

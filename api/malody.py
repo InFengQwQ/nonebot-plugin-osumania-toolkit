@@ -14,25 +14,11 @@ TIMEOUT = 60
 
 # 私服(后备)
 _FALLBACK_DOWNLOAD_API = "http://api.paimonnokoya.me/api/store/download"
-_FALLBACK_API_PARAMS = "api=202409&uid=1693832&key=B1j-KVQAzcfeQTiO7OEvidUiUI_odHyZQSEZ4W4ahvQWtnpjht5lUQolE05jiezZwH5_HtQaeqE31Gyr-0x4hJ4FgfjYrSfy-rYeAwkPmqnhLt7OnLqUl9xaWABVwWkJbHLAsyHcrfMReY9wdZRF_Pwwn_mBI8AUrAHW4GnuOiI"
 
 
 async def _get_store_cred():
-    """从 MalodyVClientPlugin 数据库获取任意已登录用户的 store_token"""
-    try:
-        from src.plugins.MalodyVClientPlugin.MalodyAPI.database import db
-        import aiosqlite
-        async with aiosqlite.connect(str(db.db_path)) as conn:
-            cursor = await conn.execute(
-                "SELECT uid, store_token FROM user_bind WHERE is_login=1 AND store_token IS NOT NULL LIMIT 1"
-            )
-            row = await cursor.fetchone()
-            await cursor.close()
-            if row:
-                return str(row[0]), row[1]
-    except Exception:
-        pass
-    return None, None
+    from src.plugin_runtime import malody_download_account
+    return await malody_download_account() or (None, None)
 
 
 async def _download_via_official(cid: int) -> Optional[dict]:
@@ -41,7 +27,8 @@ async def _download_via_official(cid: int) -> Optional[dict]:
     if not store_token:
         return None
     try:
-        from src.plugins.MalodyVClientPlugin.MalodyAPI.store.download import get_download
+        from src.plugin_runtime import import_plugin_module
+        get_download = import_plugin_module("MalodyVClientPlugin", "MalodyAPI.store.download").get_download
         import asyncio as aio
         return await aio.to_thread(get_download, store_token=store_token, uid=uid, cid=str(cid))
     except Exception as e:
@@ -53,7 +40,11 @@ async def _download_via_fallback(session: aiohttp.ClientSession, cid: int) -> Op
     """通过私服获取下载元数据(后备)"""
     import time
     ts = int(time.time())
-    url = f"{_FALLBACK_DOWNLOAD_API}?{_FALLBACK_API_PARAMS}&cid={cid}&t={ts}"
+    from urllib.parse import urlencode
+    uid, store_key = await _get_store_cred()
+    if not store_key:
+        return None
+    url = _FALLBACK_DOWNLOAD_API + "?" + urlencode({"api": "202409", "uid": uid, "key": store_key, "cid": cid, "t": ts})
     try:
         async with session.get(url, timeout=aiohttp.ClientTimeout(total=30)) as resp:
             data = await resp.json()
@@ -68,7 +59,10 @@ async def download_by_cid(cid: int, cache_dir: Path) -> Optional[Path]:
     connector = aiohttp.TCPConnector(limit=CONCURRENCY * 2)
     semaphore = asyncio.Semaphore(CONCURRENCY)
 
-    async with aiohttp.ClientSession(connector=connector) as session:
+    async with aiohttp.ClientSession(
+        connector=connector,
+        trust_env=True,
+    ) as session:
         # 1. 优先官方API，私服后备
         data = await _download_via_official(cid)
         if data is None:

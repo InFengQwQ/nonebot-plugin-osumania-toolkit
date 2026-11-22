@@ -3,7 +3,7 @@ import asyncio
 import os
 from pathlib import Path
 
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.adapters.onebot.v11 import Bot, Message, MessageEvent, MessageSegment
 from nonebot.exception import FinishedException
 
@@ -27,7 +27,7 @@ CACHE_DIR.mkdir(parents=True, exist_ok=True)
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "render" / "templates"
 
 
-mapview = on_command("mapview", aliases={"rework"}, block=True)
+mapview = on_command("mapview", aliases={"rework2"}, block=True)
 
 
 @mapview.handle()
@@ -218,6 +218,7 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
     except (NotManiaError, PatternNotManiaError):
         await mapview.finish("该谱面不是 mania 模式，无法分析。")
     except Exception as e:
+        logger.exception(f"[mapview] 分析失败: {type(e).__name__}: {e}")
         error_text = str(e)
         if "超过" in error_text or "过大" in error_text:
             await mapview.finish(
@@ -227,7 +228,7 @@ async def handle_mapview(bot: Bot, event: MessageEvent):
         elif "max() iterable argument is empty" in error_text:
             await mapview.finish(f"错误: 未找到谱面 b{bid}，请检查bid是否正确")
         else:
-            await mapview.finish(f"分析失败：{e}")
+            await mapview.finish(f"分析失败：请反馈bot主人")
     finally:
         if tmp_file and tmp_file.exists():
             tmp_file.unlink()

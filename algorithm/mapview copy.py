@@ -123,7 +123,7 @@ async def analyze_mapview_chart(
             target_file = Path(osu_file_path)
             target_name = os.path.basename(osu_file_path)
         except Exception as e:
-            raise ParseError(f".mc 转 .osu 失败: {e}") from e
+            raise ParseError(f".mc 转 .osu 失败: 请反馈bot主人") from e
 
     try:
         sr, ln_ratio, column_count = await get_rework_result(
@@ -264,7 +264,7 @@ async def analyze_mapview_zip(
         try:
             chart_files = await asyncio.to_thread(extract_zip_file, zip_file, temp_dir)
         except Exception as e:
-            errors.append(f"图包分析失败 - {e}")
+            errors.append(f"图包分析失败 - 请反馈bot主人")
             return results, errors, []
 
         if not chart_files:
@@ -300,7 +300,7 @@ async def analyze_mapview_zip(
                 #errors.append(f"{chart_file.name}: 该谱面不是 mania 模式")
                 print()
             except Exception as e:
-                #errors.append(f"{chart_file.name}: 分析失败 - {e}")
+                #errors.append(f"{chart_file.name}: 分析失败 - 请反馈bot主人")
                 print()
 
         return results, errors, total

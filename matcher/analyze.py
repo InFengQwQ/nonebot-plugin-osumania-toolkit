@@ -153,7 +153,7 @@ async def handle_first(bot: Bot, event: MessageEvent, state: T_State):
         raise
     except Exception as e:
         state["status"] = "Fail"
-        await analyze.send(f"处理过程中发生错误：{type(e).__name__}: {e}")
+        await analyze.send(f"处理过程中发生错误：{type(e).__name__}: 请反馈bot主人")
         return
     finally:
         if osr_path and osr_path.exists():
@@ -265,7 +265,7 @@ async def handle_file(
             except FinishedException:
                 pass
             except Exception as e:
-                await analyze.send(f"错误：{e}")
+                await analyze.send(f"错误：请反馈bot主人")
             finally:
                 if osr_path and osr_path.exists():
                     asyncio.create_task(cleanup_temp_file(osr_path))
@@ -316,7 +316,7 @@ async def handle_file(
             except FinishedException:
                 pass
             except Exception as e:
-                await analyze.send(f"错误：{e}")
+                await analyze.send(f"错误：请反馈bot主人")
             finally:
                 if osr_path and osr_path.exists():
                     asyncio.create_task(cleanup_temp_file(osr_path))
@@ -360,7 +360,7 @@ async def handle_file(
                     chart_file = Path(osu_file_path)
                     file_name = os.path.basename(osu_file_path)
                 except Exception as e:
-                    await analyze.finish(f".mc 文件转换失败: {e}")
+                    await analyze.finish(f".mc 文件转换失败: 请反馈bot主人")
 
             osu = await asyncio.to_thread(osu_file, chart_file)
             await asyncio.to_thread(osu.process)
@@ -387,7 +387,7 @@ async def handle_file(
         except FinishedException:
             pass
         except Exception as e:
-            await analyze.send(f"错误：{e}")
+            await analyze.send(f"错误：请反馈bot主人")
         finally:
             if osr_path and osr_path.exists():
                 asyncio.create_task(cleanup_temp_file(osr_path))

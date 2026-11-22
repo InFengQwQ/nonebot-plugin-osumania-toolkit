@@ -3,7 +3,7 @@ import httpx
 
 # 你的 osu! API 地址和 key（根据实际配置修改）
 OSU_API_BASE = "https://osu.ppy.sh/api/v2"        # 或你自建的代理
-ACCESS_TOKEN = "your_access_token"                # 从 nonebot 配置中取
+ACCESS_TOKEN = __import__("os").environ.get("OSU_TEST_ACCESS_TOKEN", "")
 
 async def osu_api(endpoint: str, **params):
     """模拟你项目中的 osu_api，返回 JSON"""

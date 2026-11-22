@@ -190,7 +190,7 @@ class osu_file:
             lines = self._read_lines(path)
         except Exception as exc:
             self.status = "Fail"
-            self.error_message = f"读取失败: {exc}"
+            self.error_message = f"读取失败: 请反馈bot主人"
             logger.error(f"读取谱面失败: {exc}")
             return
 

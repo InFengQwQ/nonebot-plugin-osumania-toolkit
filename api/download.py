@@ -17,6 +17,48 @@ config = get_plugin_config(Config)
 # 文件大小限制
 MAX_FILE_SIZE = config.max_file_size_mb * 1024 * 1024 if config.max_file_size_mb > 0 else 9999999999  # 根据配置设置
 
+
+async def download_via_curl(url: str, save_path: Path) -> None:
+    """Use the system curl client as a fallback for QQ CDN proxy resets."""
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        raise FileNotFoundError("系统中未找到 curl")
+
+    partial_path = save_path.with_name(f"{save_path.name}.part")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            curl,
+            "--fail",
+            "--location",
+            "--silent",
+            "--show-error",
+            "--insecure",
+            "--ssl-no-revoke",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "120",
+            "--output",
+            str(partial_path),
+            url,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, stderr = await process.communicate()
+        if process.returncode != 0:
+            detail = stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(detail or f"curl 退出码 {process.returncode}")
+
+        file_size = partial_path.stat().st_size
+        if file_size > MAX_FILE_SIZE:
+            raise Exception(
+                f"下载中发现文件超过限制（{config.max_file_size_mb}MB），中止下载"
+            )
+        partial_path.replace(save_path)
+    finally:
+        partial_path.unlink(missing_ok=True)
+
+
 async def get_file_url(bot: Bot, file_seg: MessageSegment) -> Optional[Tuple[str, str]]:
     """
     从文件消息段中提取文件名和 URL，支持多种 OneBot 实现
@@ -145,25 +187,36 @@ async def download_file(url: str, save_path: Path) -> None:
             return
         else:
             # HTTP/HTTPS 下载
-            async with aiohttp.ClientSession() as session:
-                async with session.get(url) as resp:
-                    if resp.status == 200:
-                        # 检查 Content-Length 头，提前拦截超大文件
-                        content_length = resp.headers.get('Content-Length')
+            try:
+                async with aiohttp.ClientSession(trust_env=True) as session:
+                    async with session.get(url) as resp:
+                        if resp.status != 200:
+                            raise Exception(f"下载失败，状态码：{resp.status}")
+
+                        content_length = resp.headers.get("Content-Length")
                         if content_length:
                             try:
                                 size = int(content_length)
                                 if size > MAX_FILE_SIZE:
-                                    raise Exception(f"文件过大（{size / 1024 / 1024:.2f}MB）超过限制（{config.max_file_size_mb}MB）")
+                                    raise Exception(
+                                        f"文件过大（{size / 1024 / 1024:.2f}MB）超过限制（{config.max_file_size_mb}MB）"
+                                    )
                             except ValueError:
                                 pass
                         content = await resp.read()
                         if len(content) > MAX_FILE_SIZE:
-                            raise Exception(f"下载中发现文件超过限制（{config.max_file_size_mb}MB），中止下载")
+                            raise Exception(
+                                f"下载中发现文件超过限制（{config.max_file_size_mb}MB），中止下载"
+                            )
 
                         await asyncio.to_thread(save_path.write_bytes, content)
                         return
-                    else:
-                        raise Exception(f"下载失败，状态码：{resp.status}")
+            except Exception as aio_error:
+                logger.warning(
+                    f"aiohttp 下载失败，尝试 curl 兜底: {type(aio_error).__name__}: {aio_error}"
+                )
+                await download_via_curl(url, save_path)
+                return
     except Exception as e:
-        raise Exception(f"下载异常：{e}")
+        logger.exception(f"下载文件失败: {type(e).__name__}: {e}")
+        raise Exception(f"下载异常：{e}") from e

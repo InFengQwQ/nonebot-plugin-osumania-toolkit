@@ -79,26 +79,30 @@ class omtk_help_data:
 
             ("cvtscore", "成绩转换", "1", "3",
              "你可以使用 /cvtscore (/转换) 将同一回放按目标 ruleset 重算成绩。\n"
-             "输入：回放(.osr/.mr) + 谱面(bid 或 .osu/.mc) + 目标 ruleset。\n"
+             "输入：回放(.osr/.mr/.mrv) + 谱面(bid 或 .osu/.mc) + 目标 ruleset。\n"
              "注意：该功能目前处于实验性状态，如有问题请反馈。"
              "命令示例：\n"
              "1. /cvtscore Quaver/chill sc diff4 （然后发送回放）\n"
              "2. /cvtscore b4094064 -sv2 （然后发送回放和谱面）\n"
-             "3. 直接发送 /cvtscore 进入交互模式。\n"
+             "3. /cvtscore baka 或 baka-e-100\n"
+             "4. /cvtscore Baka 或 Baka-e-100\n"
+             "5. 直接发送 /cvtscore 进入交互模式。\n"
              "目标 ruleset 写法：模板优先（如 sc diff4、wife3 j7），具体规则用 Group/Name（如 Quaver/chill）。\n"
              "参数匹配大小写不敏感。查看参数详解：/omtk cvtscore 2；查看全部 ruleset：/omtk cvtscore 3"),
 
             ("cvtscore", "成绩转换", "2", "3",
              "/cvtscore 参数详解：\n"
-             "1. 回放文件：支持 .osr / .mr。\n"
+             "1. 回放文件：支持 .osr / .mr / .mrv（.mrv 会自动转换为 .mr）。\n"
              "2. 谱面输入：.osu / .mc，或 b<bid> / mania 链接。\n"
              "3. sv2 开关：-sv2 / sv2 / +sv2（开启）；-nosv2 / nosv2 / sv1（关闭）。\n"
              "4. 目标 ruleset：\n"
              "   - 模板优先：sc j4、wife3 j7、template/sc diff4\n"
              "   - 具体规则：Quaver/chill、Malody/A\n"
+             "   - BakaScore：baka / baka-e\n"
+             "   - BakaScore：Baka / Baka-e\n"
              "   - 模板参数支持：diff 4、diff4、diff=4、j7\n"
              "5. 交互流程：回放 -> 谱面 -> 目标 ruleset。\n"
-             "6. 大小写不敏感：上述所有参数大小写均不敏感。"),
+             "6. ruleset 名称区分大小写：小写 baka/baka-e 为二次模型，大写 Baka/Baka-e 为严格 Student-t 模型；其他普通 ruleset 仍按原规则解析。"),
 
             ("cvtscore", "成绩转换", "3", "3",
              "全部可用模板和 ruleset：\n" + _build_cvtscore_ruleset_listing_text()),

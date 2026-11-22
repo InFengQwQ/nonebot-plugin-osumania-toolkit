@@ -249,7 +249,7 @@ class osr_file:
                 data = f.read()
         except Exception as exc:
             self.status = "ParseError"
-            self.error_message = f"读取失败: {exc}"
+            self.error_message = f"读取失败: 请反馈bot主人"
             logger.error(f"读取回放文件失败: {exc}")
             return
 
@@ -399,7 +399,7 @@ class osr_file:
             self.extra_mod_data = None
         except Exception as exc:
             self.status = "ParseError"
-            self.error_message = f"头部解析失败: {exc}"
+            self.error_message = f"头部解析失败: 请反馈bot主人"
             logger.error(f"解析 .osr 文件头失败: {exc}")
 
     def _ticks_to_datetime(self, ticks: int) -> datetime.datetime:
@@ -561,7 +561,7 @@ class osr_file:
             replay_text = lzma.decompress(self.compressed_data).decode("ascii", errors="ignore")
         except Exception as exc:
             self.status = "ParseError"
-            self.error_message = f"LZMA解压失败: {exc}"
+            self.error_message = f"LZMA解压失败: 请反馈bot主人"
             logger.error(f"LZMA解压失败: {exc}")
             return
 

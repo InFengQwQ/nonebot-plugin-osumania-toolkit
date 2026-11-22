@@ -90,7 +90,7 @@ async def process_chart_file(chart_file: Path, speed_rate: float, od_flag, cvt_f
     except NotManiaError:
         return f"{chart_file.name}: 不是mania模式"
     except Exception as e:
-        return f"{chart_file.name}: 计算失败 - {e}"
+        return f"{chart_file.name}: 计算失败 - 请反馈bot主人"
 
 
 async def process_zip_file(CACHE_DIR: Path, zip_file: Path, speed_rate: float, od_flag, cvt_flag, mod_display: str) -> list[str]:

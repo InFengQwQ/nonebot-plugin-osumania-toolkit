@@ -124,7 +124,7 @@ async def analyze_mapview_chart(
             target_file = Path(osu_file_path)
             target_name = os.path.basename(osu_file_path)
         except Exception as e:
-            raise ParseError(f".mc 转 .osu 失败: {e}") from e
+            raise ParseError(f".mc 转 .osu 失败: 请反馈bot主人") from e
     try:
         sr, ln_ratio, column_count = await get_rework_result(
             str(target_file), speed_rate, od_flag, cvt_flag
@@ -332,7 +332,8 @@ async def analyze_mapview_zip(
             chart_files = list(temp_dir.rglob("*.osu")) + list(temp_dir.rglob("*.mc"))
             logger.info(f"[调试] 找到 chart_files 数量: {len(chart_files)}，文件列表: {[f.name for f in chart_files]}")
         except Exception as e:
-            errors.append(f"图包解压失败 - {e}")
+            logger.exception(f"[调试] 图包解压失败: {type(e).__name__}: {e}")
+            errors.append(f"图包解压失败 - 请反馈bot主人")
             return results, errors, []
         # -------------------------------
 
@@ -363,7 +364,7 @@ async def analyze_mapview_zip(
                 )
                 results.append(row)
             except Exception as e:
-                logger.error(f"[调试] 分析 {chart_file.name} 失败: {e}")
+                logger.exception(f"[调试] 分析 {chart_file.name} 失败: {e}")
                 continue
 
 

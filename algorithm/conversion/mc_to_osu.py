@@ -49,7 +49,7 @@ def convert_mc_to_osu(mc_file_path: str, output_dir: Optional[str] = None) -> st
         with open(mc_file_path, 'r', encoding='utf-8') as f:
             mc_data = json.load(f)
     except json.JSONDecodeError as e:
-        raise ValueError(f"无效的 JSON 格式: {e}")
+        raise ValueError(f"无效的 JSON 格式: 请反馈bot主人")
 
     if 'meta' not in mc_data:
         raise ValueError("无效的 .mc 文件: 缺少 'meta' 字段")
@@ -255,6 +255,6 @@ def convert_mc_to_osu(mc_file_path: str, output_dir: Optional[str] = None) -> st
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(lines))
     except Exception as e:
-        raise Exception(f"写入 .osu 文件失败: {e}")
+        raise Exception(f"写入 .osu 文件失败: 请反馈bot主人")
 
     return output_path

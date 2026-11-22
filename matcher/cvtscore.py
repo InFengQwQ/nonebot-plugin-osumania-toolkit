@@ -104,7 +104,7 @@ async def handle_cvtscore_first(bot: Bot, event: MessageEvent, state: T_State):
         if err:
             state["status"] = "Fail"
             await cleanup_cvtscore_state(state)
-            await cvtscore.finish(f"转换失败: {err}")
+            await cvtscore.finish(f"转换失败: 请反馈bot主人")
 
         state["status"] = "Finish"
         await cleanup_cvtscore_state(state)
@@ -115,7 +115,7 @@ async def handle_cvtscore_first(bot: Bot, event: MessageEvent, state: T_State):
     except Exception as exc:
         state["status"] = "Fail"
         await cleanup_cvtscore_state(state)
-        await cvtscore.finish(f"处理失败: {exc}")
+        await cvtscore.finish(f"处理失败: 请反馈bot主人")
 
 
 @cvtscore.got("user_input")
@@ -145,7 +145,7 @@ async def handle_cvtscore_interactive(bot: Bot, state: T_State, user_input: Mess
                 err = await load_replay_from_file_seg(bot, file_seg, state, CACHE_DIR)
                 if err:
                     state["reject_time"] = reject_time + 1
-                    await cvtscore.reject(f"回放文件处理失败: {err}\n请重新发送 .osr/.mr 文件，或输入 0 取消。")
+                    await cvtscore.reject(f"回放文件处理失败: {err}\n请重新发送 .osr/.mr/.mrv 文件，或输入 0 取消。")
             elif text:
                 errors = update_cvtscore_state_from_text_input(text, state)
                 if errors:
@@ -153,7 +153,7 @@ async def handle_cvtscore_interactive(bot: Bot, state: T_State, user_input: Mess
                     await cvtscore.reject("参数错误:\n" + "\n".join(errors) + "\n请继续发送回放文件。")
             else:
                 state["reject_time"] = reject_time + 1
-                await cvtscore.reject("请发送回放文件（.osr/.mr）。输入 0 取消。")
+                await cvtscore.reject("请发送回放文件（.osr/.mr/.mrv）。输入 0 取消。")
 
         elif stage == "need_chart":
             if file_seg is not None:
@@ -208,7 +208,7 @@ async def handle_cvtscore_interactive(bot: Bot, state: T_State, user_input: Mess
         if err:
             state["status"] = "Fail"
             await cleanup_cvtscore_state(state)
-            await cvtscore.finish(f"转换失败: {err}")
+            await cvtscore.finish(f"转换失败: 请反馈bot主人")
 
         state["status"] = "Finish"
         await cleanup_cvtscore_state(state)
@@ -221,4 +221,4 @@ async def handle_cvtscore_interactive(bot: Bot, state: T_State, user_input: Mess
     except Exception as exc:
         state["status"] = "Fail"
         await cleanup_cvtscore_state(state)
-        await cvtscore.finish(f"处理失败: {exc}")
+        await cvtscore.finish(f"处理失败: 请反馈bot主人")

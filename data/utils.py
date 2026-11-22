@@ -88,7 +88,12 @@ def _build_cvtscore_ruleset_listing_text() -> str:
     root = Path(__file__).resolve().parent.parent / "rulesets"
     templates_dir = root / "templates"
 
-    lines: list[str] = [""]
+    lines: list[str] = [
+        "",
+        "[内置]",
+        "BakaScore: baka / baka-e",
+        "BakaScore: Baka / Baka-e",
+    ]
 
     template_rows: list[str] = []
     try:
