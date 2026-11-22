@@ -36,8 +36,5 @@ async def startup_cleanup():
 @driver.on_startup
 async def startup_update_check():
     """Bot 启动时异步检查更新"""
-    import os
-    if os.environ.get("BAKA_RELEASE_MODE") == "1":
-        return
     asyncio.create_task(check_update(_VERSION))
 
